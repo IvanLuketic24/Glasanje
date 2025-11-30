@@ -1,53 +1,57 @@
 import { NextRequest, NextResponse } from "next/server";
-import Database from "better-sqlite3";
+import fs from "fs";
+import path from "path";
 
-const db = new Database("votes.db");
+// Putanja do votes.json u root folderu
+const votesFile = path.join(process.cwd(), "votes.json");
 
-// Kreiranje tabele ako ne postoji
-db.prepare(`
-  CREATE TABLE IF NOT EXISTS votes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT,
-    surname TEXT,
-    vote TEXT
-  )
-`).run();
-
-// Tip za red iz baze
+// Tip za red glasanja
 type VoteRow = {
-  id: number;
   name: string;
   surname: string;
   vote: "optionA" | "optionB";
 };
 
+function readVotes(): VoteRow[] {
+  const data = fs.readFileSync(votesFile, "utf-8");
+  const json = JSON.parse(data);
+  return json.votes;
+}
+
+function writeVotes(votes: VoteRow[]) {
+  fs.writeFileSync(votesFile, JSON.stringify({ votes }, null, 2));
+}
+
 export async function POST(req: NextRequest) {
   const { name, surname, vote } = await req.json();
 
-  const nameLower = name.trim().toLowerCase();
-  const surnameLower = surname.trim().toLowerCase();
+  const votes = readVotes();
 
   // Case-insensitive provera da li je osoba vec glasala
-  const exists: VoteRow | undefined = db
-    .prepare(`SELECT * FROM votes WHERE LOWER(name)=? AND LOWER(surname)=?`)
-    .get(nameLower, surnameLower);
+  const exists = votes.find(
+    (v) =>
+      v.name.toLowerCase() === name.trim().toLowerCase() &&
+      v.surname.toLowerCase() === surname.trim().toLowerCase()
+  );
 
   if (exists) {
     return NextResponse.json({ error: "Već ste glasali!" }, { status: 400 });
   }
 
-  // Upisujemo ime i prezime kako je korisnik uneo, ali provera je case-insensitive
-  db.prepare(`INSERT INTO votes (name, surname, vote) VALUES (?, ?, ?)`).run(name, surname, vote);
+  // Dodavanje novog glasa
+  votes.push({ name: name.trim(), surname: surname.trim(), vote });
+  writeVotes(votes);
+
   return NextResponse.json({ success: true });
 }
 
 export async function GET() {
-  const rows: VoteRow[] = db.prepare(`SELECT * FROM votes`).all();
-  const results: { optionA: number; optionB: number } = { optionA: 0, optionB: 0 };
+  const votes = readVotes();
 
-  rows.forEach((r: VoteRow) => {
-    results[r.vote]++;
+  const results = { optionA: 0, optionB: 0 };
+  votes.forEach((v) => {
+    results[v.vote]++;
   });
 
-  return NextResponse.json({ results, voters: rows });
+  return NextResponse.json({ results, voters: votes });
 }
