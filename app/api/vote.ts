@@ -13,6 +13,14 @@ db.prepare(`
   )
 `).run();
 
+// Tip za red iz baze
+type VoteRow = {
+  id: number;
+  name: string;
+  surname: string;
+  vote: "optionA" | "optionB";
+};
+
 export async function POST(req: NextRequest) {
   const { name, surname, vote } = await req.json();
 
@@ -20,7 +28,7 @@ export async function POST(req: NextRequest) {
   const surnameLower = surname.trim().toLowerCase();
 
   // Case-insensitive provera da li je osoba vec glasala
-  const exists = db
+  const exists: VoteRow | undefined = db
     .prepare(`SELECT * FROM votes WHERE LOWER(name)=? AND LOWER(surname)=?`)
     .get(nameLower, surnameLower);
 
@@ -34,9 +42,10 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET() {
-  const rows = db.prepare(`SELECT * FROM votes`).all();
-  const results = { optionA: 0, optionB: 0 };
-  rows.forEach((r) => {
+  const rows: VoteRow[] = db.prepare(`SELECT * FROM votes`).all();
+  const results: { optionA: number; optionB: number } = { optionA: 0, optionB: 0 };
+
+  rows.forEach((r: VoteRow) => {
     results[r.vote]++;
   });
 
